@@ -1,0 +1,28 @@
+{
+  "name": "qr-checkin",
+  "version": "1.0.0",
+  "description": "โปรแกรมเช็คอินเข้างานด้วย QR",
+  "main": "main.js",
+  "author": "your-name",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.example.qrcheckin",
+    "productName": "QR Checkin",
+    "files": ["main.js", "index.html"],
+    "win": {
+      "target": ["portable", "nsis"]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
+}

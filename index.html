@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>เช็คอินเข้างานด้วย QR</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--text:#1b2233;--muted:#6b7488;--accent:#2f6df6;--ok:#12a150;--okbg:#e6f7ee;--line:#e3e7f0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f131c;--card:#181e2b;--text:#e8ecf5;--muted:#93a0b8;--accent:#5b8cff;--ok:#3ddc84;--okbg:#12301f;--line:#283044;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f131c;--card:#181e2b;--text:#e8ecf5;--muted:#93a0b8;--accent:#5b8cff;--ok:#3ddc84;--okbg:#12301f;--line:#283044;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans Thai",system-ui,sans-serif;min-height:100vh;padding-bottom:150px}
+.wrap{max-width:460px;margin:0 auto;padding:20px 16px}
+h1{font-size:1.4rem;text-align:center;margin:8px 0 2px}
+.date{text-align:center;color:var(--muted);margin-bottom:16px;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;text-align:center}
+#qr{display:inline-block;background:#fff;padding:14px;border-radius:12px}
+#qr img,#qr canvas{display:block}
+.hint{color:var(--muted);font-size:.9rem;margin:12px 0}
+input{width:100%;font:inherit;font-size:1.1rem;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);text-align:center;margin-top:8px}
+input:focus{outline:2px solid var(--accent);border-color:transparent}
+#code{letter-spacing:.3em;font-weight:700}
+button{width:100%;font:inherit;font-weight:600;font-size:1.05rem;margin-top:12px;padding:12px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer}
+.err{color:#e5484d;min-height:1.4em;margin-top:8px;font-size:.92rem}
+h2{font-size:1.05rem;margin:22px 0 8px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+li span:last-child{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:10px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--okbg);border-top:2px solid var(--ok);padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));text-align:center;transform:translateY(110%);transition:transform .35s}
+#bar.show{transform:none}
+#bar .n{font-size:1.25rem;font-weight:700}
+#bar .s{color:var(--ok);font-weight:700;margin:2px 0}
+#bar .t{color:var(--muted);font-size:.92rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>เช็คอินเข้างาน</h1>
+  <div class="date" id="today"></div>
+  <div class="card">
+    <div id="qr"></div>
+    <div class="hint">1) สแกน QR ด้วยมือถือเพื่อรับรหัส<br>2) นำรหัสมาใส่ด้านล่าง</div>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="รหัส 6 หลัก" autocomplete="off">
+    <div id="nameBox" hidden>
+      <input id="name" placeholder="ใส่ชื่อของคุณ" autocomplete="off">
+    </div>
+    <button id="go">ยืนยันรหัส</button>
+    <div class="err" id="err"></div>
+  </div>
+  <h2>รายชื่อเข้างานวันนี้ (<span id="cnt">0</span>)</h2>
+  <ul id="list"></ul>
+</div>
+<div id="bar"><div class="n" id="bn"></div><div class="s">✓ เข้างานสำเร็จ</div><div class="t" id="bt"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+var KEY="checkin_v1", cur="", step=1, qr=null, barTimer=null;
+var $=function(i){return document.getElementById(i)};
+function dKey(d){return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()}
+function fmtDate(d){return d.toLocaleDateString("th-TH",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+function fmtTime(d){return d.toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}
+function load(){
+  var s={day:dKey(new Date()),list:[]};
+  try{var r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&r.day===s.day)s=r}catch(e){}
+  return s;
+}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+function render(){
+  var s=load();
+  $("today").textContent=fmtDate(new Date());
+  $("cnt").textContent=s.list.length;
+  $("list").innerHTML=s.list.length?"":'<div class="empty">ยังไม่มีผู้เข้างาน</div>';
+  s.list.slice().reverse().forEach(function(p){
+    var li=document.createElement("li");
+    var a=document.createElement("span");a.textContent=p.name;
+    var b=document.createElement("span");b.textContent=p.time;
+    li.appendChild(a);li.appendChild(b);$("list").appendChild(li);
+  });
+}
+function newCode(){
+  cur=String(Math.floor(100000+Math.random()*900000));
+  $("qr").innerHTML="";
+  qr=new QRCode($("qr"),{text:cur,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
+  $("code").value="";$("name").value="";
+  $("nameBox").hidden=true;$("code").disabled=false;
+  $("go").textContent="ยืนยันรหัส";step=1;$("err").textContent="";
+}
+function showBar(name,d){
+  $("bn").textContent=name;
+  $("bt").textContent="เวลา "+fmtTime(d)+" • "+fmtDate(d);
+  $("bar").classList.add("show");
+  clearTimeout(barTimer);
+  barTimer=setTimeout(function(){$("bar").classList.remove("show")},8000);
+}
+$("go").onclick=function(){
+  $("err").textContent="";
+  if(step===1){
+    if($("code").value.trim()!==cur){$("err").textContent="รหัสไม่ถูกต้อง ลองใหม่อีกครั้ง";return}
+    step=2;$("code").disabled=true;$("nameBox").hidden=false;
+    $("go").textContent="เช็คอิน";$("name").focus();return;
+  }
+  var name=$("name").value.trim();
+  if(!name){$("err").textContent="กรุณาใส่ชื่อ";return}
+  var s=load();
+  if(s.list.some(function(p){return p.name.toLowerCase()===name.toLowerCase()})){
+    $("err").textContent="ชื่อนี้เช็คอินวันนี้แล้ว";return;
+  }
+  var d=new Date();
+  s.list.push({name:name,time:fmtTime(d)});save(s);
+  showBar(name,d);render();newCode();
+};
+$("code").addEventListener("keydown",function(e){if(e.key==="Enter")$("go").click()});
+$("name").addEventListener("keydown",function(e){if(e.key==="Enter")$("go").click()});
+// รีเซ็ตอัตโนมัติเมื่อขึ้นวันใหม่
+var lastDay=dKey(new Date());
+setInterval(function(){var k=dKey(new Date());if(k!==lastDay){lastDay=k;render();newCode()}},30000);
+render();newCode();
+</script>
+</body>
+</html>
